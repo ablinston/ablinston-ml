@@ -52,5 +52,12 @@ all = [
 [dependency-groups]
 test = ["pytest>=8.4.1"]
 
+[tool.ruff.lint]
+preview = true
+select = ["E251", "E252", "Q"]
+
+[tool.ruff.lint.flake8-quotes]
+inline-quotes = "double"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

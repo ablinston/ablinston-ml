@@ -1,9 +1,9 @@
 import io
 import logging
-import pandas as pd
-import pdb
-import polars as pl
 import os
+
+import pandas as pd
+import polars as pl
 import zstandard as zstd
 
 logger = logging.getLogger(__name__)
@@ -12,9 +12,9 @@ def append_to_zst(
 	data, # The object to be saved
 	save_path, # the filepath including filename for an existing zstd file with the same schema. Use Pipe
 	polars, # Boolean whether the object is a list of polars data frames
-	delimiter = '|',
-	force_column_schema = [], # A list of the columns to force the provided data to take
-	cctx = None): # The compressor initialised with zstd.ZstdCompressor()
+	delimiter="|",
+	force_column_schema=[], # A list of the columns to force the provided data to take
+	cctx=None): # The compressor initialised with zstd.ZstdCompressor()
 
 	"""
 	This function takes a zst file, a polars or pandas data frame, and then appends the rows from the data frame onto the existing file
@@ -44,7 +44,7 @@ def append_to_zst(
 
 			# If there are missing cols, create blank versions
 			if len(missing_cols) > 0:
-				logger.info('Columns missing from data to be appended to zst %s. Creating blank placeholders: %s', save_path, missing_cols)
+				logger.info("Columns missing from data to be appended to zst %s. Creating blank placeholders: %s", save_path, missing_cols)
 				# if polars:
 				# 	data = data.with_columns([pl.lit(None).alias(col) for col in missing_cols])
 				# else:
@@ -52,11 +52,11 @@ def append_to_zst(
 
 			# If there are extra cols, say which are being discarded
 			if len(extra_cols) > 0:
-				logger.info('Extra columns are present in data to be appended to zst %s. Removed columns %s', save_path, extra_cols)
+				logger.info("Extra columns are present in data to be appended to zst %s. Removed columns %s", save_path, extra_cols)
 				# pdb.set_trace()
 
 		# Force data schema
-		data = data.reindex(columns = force_column_schema)
+		data = data.reindex(columns=force_column_schema)
 
 	# Do a final check that the columns are correct
 	if data.columns.to_list() != force_column_schema:
@@ -70,20 +70,19 @@ def append_to_zst(
 
 	# else:
 	csv_buffer = io.BytesIO()
-	data.to_csv(csv_buffer, index = False, header = False, sep = delimiter)  # important: no header when appending
+	data.to_csv(csv_buffer, index=False, header=False, sep=delimiter)  # important: no header when appending
 	csv_bytes = csv_buffer.getvalue()
 	
 	# Save the file
-	with open(save_path, "ab") as f:
-	    with cctx.stream_writer(f) as writer:
-	        writer.write(csv_bytes)
+	with open(save_path, "ab") as f, cctx.stream_writer(f) as writer:
+	    writer.write(csv_bytes)
 
 
 def save_zst(
 	df, # The object to be saved. 
 	save_path, # the filepath including filename for an existing zstd file with the same schema. Use Pipe
-	force_column_schema = [], # A list of the columns to force the provided data to take
-	delimiter = '|'):
+	force_column_schema=[], # A list of the columns to force the provided data to take
+	delimiter="|"):
 
 	"""
 	This function takes a data frame and saves it as a zst, initialising it so that the function append_to_zst can be used on it.
@@ -109,12 +108,12 @@ def save_zst(
 
 			# If there are missing cols, create blank versions
 			if len(missing_cols) > 0:
-				logger.info('Columns missing from data to be saved to zst %s. Creating blank placeholders: %s', save_path, missing_cols)
+				logger.info("Columns missing from data to be saved to zst %s. Creating blank placeholders: %s", save_path, missing_cols)
 				df.loc[:, missing_cols] = pd.NA
 
 			# If there are extra cols, say which are being discarded
 			if len(extra_cols) > 0:
-				logger.info('Extra columns are present in data to be saved to zst %s. Removed columns %s', save_path, extra_cols)
+				logger.info("Extra columns are present in data to be saved to zst %s. Removed columns %s", save_path, extra_cols)
 
 		# Force data schema
 		df = df[force_column_schema]
@@ -124,7 +123,7 @@ def save_zst(
 
 	# Convert to csv
 	csv_buffer = io.BytesIO()
-	df.to_csv(csv_buffer, index = False, sep = delimiter)  # important: no header when appending
+	df.to_csv(csv_buffer, index=False, sep=delimiter)  # important: no header when appending
 	csv_bytes = csv_buffer.getvalue()
 	
 	# 1. Ensure the directory exists
@@ -133,11 +132,10 @@ def save_zst(
 		os.makedirs(dir_name)
 
 	# Save the file
-	with open(save_path, "wb") as f:
-	    with cctx.stream_writer(f) as writer:
-	        writer.write(csv_bytes)
+	with open(save_path, "wb") as f, cctx.stream_writer(f) as writer:
+	    writer.write(csv_bytes)
 
-def read_zst_pl(path, delimiter = "|"):
+def read_zst_pl(path, delimiter="|"):
     
     # pdb.set_trace()
     
@@ -147,8 +145,8 @@ def read_zst_pl(path, delimiter = "|"):
         with dctx.stream_reader(fh, read_across_frames=True) as reader:
             decompressed = reader.read()   # reads all output
 
-    return pl.read_csv(decompressed, separator = delimiter, ignore_errors=True)
+    return pl.read_csv(decompressed, separator=delimiter, ignore_errors=True)
 
 # This function cleans a zst file, by reading in ignoring errors, then removing duplicate rows
-def clean_zst_file(path, delimiter = '|'):
+def clean_zst_file(path, delimiter="|"):
     return None

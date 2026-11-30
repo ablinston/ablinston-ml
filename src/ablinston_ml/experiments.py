@@ -1,18 +1,17 @@
+import pickle
+
 import matplotlib.pyplot as plt
 import mlflow
 import numpy as np
 import pandas as pd
-import pdb
-import pickle
 import seaborn as sns
 import shap
 import xgboost as xgb
-from hyperopt import Trials, fmin, tpe
+from hyperopt import Trials
 from scipy.optimize import minimize
-from scipy.special import softmax, expit  # expit = sigmoid
+from scipy.special import expit, softmax  # expit = sigmoid
 from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.metrics import log_loss
-
 
 # This function gets an existing metric from the MLflow experiment for a set of parameters and also return the full set of parameters
 
@@ -24,10 +23,10 @@ def get_existing_metric_and_params(params, metric):
         
         # pdb.set_trace()
         # Get the other parameters from the run
-        all_params = existing_runs[[col for col in existing_runs.columns if 'params.' in col]]
+        all_params = existing_runs[[col for col in existing_runs.columns if "params." in col]]
         
         # Reformat names
-        all_params.columns = [col.replace('params.', '') for col in all_params.columns]
+        all_params.columns = [col.replace("params.", "") for col in all_params.columns]
         
         # Convert numbers to numeric
         for col in all_params.columns.to_list():
@@ -37,7 +36,7 @@ def get_existing_metric_and_params(params, metric):
                 pass
         
         # Return two objects
-        return float(existing_runs.iloc[0]['metrics.' + metric]), all_params.to_dict(orient = 'records')[0]
+        return float(existing_runs.iloc[0]["metrics." + metric]), all_params.to_dict(orient="records")[0]
     
     return None
 
@@ -80,7 +79,7 @@ class PersistingTrials(Trials):
             pickle.dump(self, f)
 
 
-def feature_shap_rf(X_train, y_train, trees = 1000, output_path = ''):
+def feature_shap_rf(X_train, y_train, trees=1000, output_path=""):
     """
     This function fits a random forest to a data frame then returns the SHAP importance
     of all the features included
@@ -93,24 +92,24 @@ def feature_shap_rf(X_train, y_train, trees = 1000, output_path = ''):
     
     # Set the parameters for the model
     params = {
-        'nthread': 3, # Only applies to CPU cores
-        'booster': 'gbtree',
-        'num_boost_round': 1, # to tell the package to train only 1 random forest
-        'colsample_bynode': np.sqrt(len(X_train.columns)) / len(X_train.columns), # fraction of columns to select for each tree
-        'num_parallel_tree': trees, # the size of the forest. For 16k features, and choosing sqrt, 2500 gives 99.998% chance all features selected at least once
-        'learning_rate': 1, # Learning rate
-        'min_child_weight': 15,                 # The min observations that should be left in a leaf node    
-        'subsample': 0.85,
+        "nthread": 3, # Only applies to CPU cores
+        "booster": "gbtree",
+        "num_boost_round": 1, # to tell the package to train only 1 random forest
+        "colsample_bynode": np.sqrt(len(X_train.columns)) / len(X_train.columns), # fraction of columns to select for each tree
+        "num_parallel_tree": trees, # the size of the forest. For 16k features, and choosing sqrt, 2500 gives 99.998% chance all features selected at least once
+        "learning_rate": 1, # Learning rate
+        "min_child_weight": 15,                 # The min observations that should be left in a leaf node    
+        "subsample": 0.85,
         # 'max_depth': 6,
-        'max_bin': 175, # used in the hist method to speed up, this says how many bins the vars should be split into
-        'objective': 'multi:softprob', # Multi classification objective
-        'eval_metric': 'mlogloss',       # Evaluation metric
-        'tree_method': 'hist',      # Use GPU accelerated algorithm
-        'device': 'cuda',           # Use CUDA / GPU
-        'predictor': 'gpu_predictor',   # Use GPU for prediction
-        'verbosity': 1,
-        'num_class': len(y_train.unique()),
-        'random_state': 38
+        "max_bin": 175, # used in the hist method to speed up, this says how many bins the vars should be split into
+        "objective": "multi:softprob", # Multi classification objective
+        "eval_metric": "mlogloss",       # Evaluation metric
+        "tree_method": "hist",      # Use GPU accelerated algorithm
+        "device": "cuda",           # Use CUDA / GPU
+        "predictor": "gpu_predictor",   # Use GPU for prediction
+        "verbosity": 1,
+        "num_class": len(y_train.unique()),
+        "random_state": 38
     }
 
     # 1. Define your mapping
@@ -126,7 +125,7 @@ def feature_shap_rf(X_train, y_train, trees = 1000, output_path = ''):
     rf_model = xgb.train(params, train)
 
     # Get feature importance scores
-    importance = rf_model.get_score(importance_type='total_gain')
+    importance = rf_model.get_score(importance_type="total_gain")
 
     # Sort features by importance
     sorted_importance = sorted(importance.items(), key=lambda x: x[1], reverse=True)
@@ -141,16 +140,16 @@ def feature_shap_rf(X_train, y_train, trees = 1000, output_path = ''):
     mean_shap_values = np.mean(np.abs(shap_values), axis=(0, 2))
     
     # Create a DataFrame for better readability
-    shap_importance_df = pd.DataFrame({'Feature': X_train.columns, 'Mean SHAP Value': mean_shap_values})
+    shap_importance_df = pd.DataFrame({"Feature": X_train.columns, "Mean SHAP Value": mean_shap_values})
     
     # Sort features by importance
-    shap_importance_df = shap_importance_df.sort_values(by='Mean SHAP Value', ascending=False).reset_index(drop=True)
+    shap_importance_df = shap_importance_df.sort_values(by="Mean SHAP Value", ascending=False).reset_index(drop=True)
     
     # # Display or save the table
     # print(shap_importance_df.head(10))  # Shows the top 10 most important features
-    if output_path != '':
+    if output_path != "":
         # Optionally, save to CSV
-        shap_importance_df.to_csv(output_path + '/shap_feature_importance.csv', index=False)
+        shap_importance_df.to_csv(output_path + "/shap_feature_importance.csv", index=False)
 
     return shap_importance_df
 
@@ -166,33 +165,33 @@ def shaps_chart(shaps):
     # pdb.set_trace()
     
     # Separate the features by |
-    values = shaps['Feature'].str.split('|')
+    values = shaps["Feature"].str.split("|")
 
     if len(values[0]) == 3:
-        param1 = values.apply(lambda x: x[1]).astype('float64')
+        param1 = values.apply(lambda x: x[1]).astype("float64")
         
         # Put into a data frame
-        df = pd.DataFrame({'param': param1, 'Mean SHAP Value': shaps['Mean SHAP Value']}).groupby('param', as_index = False).agg('mean')
+        df = pd.DataFrame({"param": param1, "Mean SHAP Value": shaps["Mean SHAP Value"]}).groupby("param", as_index=False).agg("mean")
         
         # 2. Plot (using regplot for scatter + best fit line)
         plt.figure(figsize=(10, 6))
-        plot = sns.regplot(data=df, x='param', y='Mean SHAP Value', order=1) # Replace 'Importance' with your Y column
+        plot = sns.regplot(data=df, x="param", y="Mean SHAP Value", order=1) # Replace 'Importance' with your Y column
 
         #tbc
     else:
-        param1 = values.apply(lambda x: x[1]).astype('float64')
-        param2 = values.apply(lambda x: x[3]).astype('float64')
+        param1 = values.apply(lambda x: x[1]).astype("float64")
+        param2 = values.apply(lambda x: x[3]).astype("float64")
         
         # Create the data frame for the heatmap. Drop duplicates because there will be home and away in there. Take the highest
-        df = pd.DataFrame({'1st_param': param1, '2nd_param': param2, 'values': shaps['Mean SHAP Value']}).groupby(['1st_param', '2nd_param'], as_index = False).agg('mean')
+        df = pd.DataFrame({"1st_param": param1, "2nd_param": param2, "values": shaps["Mean SHAP Value"]}).groupby(["1st_param", "2nd_param"], as_index=False).agg("mean")
         
         # 2. Pivot the data to create a matrix
         # If you have duplicate (x,y) pairs, use .pivot_table(aggfunc='mean') instead
-        pivot_table = df.pivot(index='2nd_param', columns='1st_param', values='values')
+        pivot_table = df.pivot(index="2nd_param", columns="1st_param", values="values")
         
         # 3. Plot
         plt.figure(figsize=(10, 8))
-        plot = sns.heatmap(pivot_table, annot=True, fmt='.2f')
+        plot = sns.heatmap(pivot_table, annot=True, fmt=".2f")
 
     return plot
 

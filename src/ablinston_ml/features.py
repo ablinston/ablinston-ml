@@ -1,8 +1,9 @@
+
 import numpy as np
 import polars as pl
-import pdb
 
-def aggregate_stats_last_x_days(df, group_by, date_col, days, stats_cols, agg_func = 'mean', new_prefix = 'hist_mean_'):
+
+def aggregate_stats_last_x_days(df, group_by, date_col, days, stats_cols, agg_func="mean", new_prefix="hist_mean_"):
     """
     Aggregates data for the last X number of days and provides the mean historic data for the team at the fixture date
     i.e. does not include the current data point
@@ -25,9 +26,9 @@ def aggregate_stats_last_x_days(df, group_by, date_col, days, stats_cols, agg_fu
     cols_to_roll = group_by + [date_col] + stats_cols
 
     # 2. Define the aggregation expression dynamically
-    if agg_func == 'mean':
+    if agg_func == "mean":
         aggs = [pl.col(stats_cols).mean()]
-    elif agg_func == 'sum':
+    elif agg_func == "sum":
         aggs = [pl.col(stats_cols).sum()]
     else:
         # pdb.set_trace()
@@ -40,9 +41,9 @@ def aggregate_stats_last_x_days(df, group_by, date_col, days, stats_cols, agg_fu
         # Convert stats to float 32. This is to 6-9 d.p. but reduces memory load and speed. 
         .with_columns(pl.col(stats_cols).cast(pl.Float32))
         .rolling(
-            index_column = date_col,
-            period = f'{days}d',
-            group_by = group_by)
+            index_column=date_col,
+            period=f"{days}d",
+            group_by=group_by)
         .agg(aggs)
         # Force round to 6 d.p. because of the Float 32 type, which is the max precision it will be (could even be lower)
         .with_columns(pl.col(stats_cols).round(6))
@@ -59,15 +60,15 @@ def aggregate_stats_last_x_days(df, group_by, date_col, days, stats_cols, agg_fu
 
     # Data frames should be in the same order but check before merging
     if df.select(group_by + [date_col]).equals(new_df.select(group_by + [date_col])):
-        return pl.concat([df, new_df.select([col for col in new_df.columns if col not in df.columns])], how = 'horizontal')
+        return pl.concat([df, new_df.select([col for col in new_df.columns if col not in df.columns])], how="horizontal")
     else:
         # pdb.set_trace()
         return df.join(
-            new_df.select(group_by + [date_col] + [col for col in new_df.columns if 'hist' in col]), 
-            on = group_by + [date_col], 
-            how = 'left')
+            new_df.select(group_by + [date_col] + [col for col in new_df.columns if "hist" in col]), 
+            on=group_by + [date_col], 
+            how="left")
 
-def calculate_decayed_mean(df, group_by, date, window, half_life, stats_cols, new_col_prefix = 'decayed_', shift = 1):
+def calculate_decayed_mean(df, group_by, date, window, half_life, stats_cols, new_col_prefix="decayed_", shift=1):
     """
     This function calculates the decayed statistics for a game, using the date differences to decay the stats
 
@@ -119,9 +120,9 @@ def calculate_decayed_mean(df, group_by, date, window, half_life, stats_cols, ne
         df.select(cols_to_roll)
         # Start by establishing a rolling window with a hard boundary
         .rolling(
-            index_column = date,
-            period = f"{window}d",
-            group_by = group_by
+            index_column=date,
+            period=f"{window}d",
+            group_by=group_by
         )
         # Now aggregate across the window and calculate decayed stats
         .agg([
@@ -146,11 +147,11 @@ def calculate_decayed_mean(df, group_by, date, window, half_life, stats_cols, ne
     )
     
     # Return a data frame concatenated with the columns not used
-    return pl.concat([decayed_df, df.select([col for col in df.columns if col not in decayed_df.columns])], how = 'horizontal')
+    return pl.concat([decayed_df, df.select([col for col in df.columns if col not in decayed_df.columns])], how="horizontal")
 
 
 
-def calculate_true_odds(df, odds_cols, impute_nulls = False):
+def calculate_true_odds(df, odds_cols, impute_nulls=False):
     """
     Calculates the true odds in decimal form from two columns of decimal odds.
 
@@ -170,33 +171,33 @@ def calculate_true_odds(df, odds_cols, impute_nulls = False):
     """
 
     # Get an equivalent list of probability columns
-    prob_cols = ['prob_' + col for col in odds_cols]
+    prob_cols = ["prob_" + col for col in odds_cols]
 
     # Calculate implied probabilities
     probs = df.with_columns(
-        [(pl.lit(1) / pl.col(col)).alias('prob_' + col) for col in odds_cols]
+        [(pl.lit(1) / pl.col(col)).alias("prob_" + col) for col in odds_cols]
     )
 
     # Impute missing values if required
     if impute_nulls:
 
         # First count the number of nulls. We can only impute if there is exactly one null value in the row
-        probs = probs.with_columns(null_count = pl.sum_horizontal(pl.col(col).is_null() for col in prob_cols))
+        probs = probs.with_columns(null_count=pl.sum_horizontal(pl.col(col).is_null() for col in prob_cols))
 
         # The missing outcome takes the leftover probability, which assumes no margin in the book
         probs = probs.with_columns(
-            [pl.when((pl.col(col).is_null()) & (pl.col('null_count') == 1)).then(pl.lit(1) - pl.sum_horizontal([c for c in prob_cols if c != col])).otherwise(pl.col(col)).alias(col) for col in prob_cols]
+            [pl.when((pl.col(col).is_null()) & (pl.col("null_count") == 1)).then(pl.lit(1) - pl.sum_horizontal([c for c in prob_cols if c != col])).otherwise(pl.col(col)).alias(col) for col in prob_cols]
         )
 
     # Calculate the total implied probability (overround)
-    probs = probs.with_columns(overround = pl.sum_horizontal(prob_cols, ignore_nulls = False))
+    probs = probs.with_columns(overround=pl.sum_horizontal(prob_cols, ignore_nulls=False))
 
     # Calculate true probabilities
-    true_probs = probs.with_columns(pl.col(prob_cols) / pl.col('overround'))
+    true_probs = probs.with_columns(pl.col(prob_cols) / pl.col("overround"))
 
     # Convert true probabilities back to decimal odds
     true_odds = true_probs.with_columns(
-        [(pl.lit(1) / pl.col('prob_' + col)).alias('true_' + col) for col in odds_cols]
+        [(pl.lit(1) / pl.col("prob_" + col)).alias("true_" + col) for col in odds_cols]
     )
 
-    return true_odds.select(df.columns + ['true_' + col for col in odds_cols])
+    return true_odds.select(df.columns + ["true_" + col for col in odds_cols])
