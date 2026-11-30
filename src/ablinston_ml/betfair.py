@@ -1,6 +1,5 @@
 import json
 import logging
-import pdb
 from pathlib import Path
 
 import pandas as pd
@@ -28,12 +27,12 @@ def betfair_file_to_final_odds(file_path, odds_cutoff_hours, average_last_n, tra
     
     # Create historical stream (update file_path to your file location)
     stream = trading.streaming.create_historical_generator_stream(
-        file_path = file_path,
-        listener = listener,
+        file_path=file_path,
+        listener=listener,
     )
 
     # Convert the list of series into a data frame
-    betfair_odds_df = betfair_stream_to_df(stream = stream)
+    betfair_odds_df = betfair_stream_to_df(stream=stream)
     
     if len(betfair_odds_df) > 0:
         # # Get the last odds before the chosen cutoff time
@@ -79,7 +78,7 @@ def betfair_get_runner_info_from_marketcatalogue(marketcatalogue):
 
 # This function takes a Betfair stream and saves the data to a data frame
 
-def betfair_stream_to_df(stream = None, stream_snapshot = None, inplay = False, market_catalogues = None, upcoming_min_best_offer = 0, upcoming_odds_to_use = 'last_price_traded'):
+def betfair_stream_to_df(stream=None, stream_snapshot=None, inplay=False, market_catalogues=None, upcoming_min_best_offer=0, upcoming_odds_to_use="last_price_traded"):
     
     # pdb.set_trace()
     
@@ -123,7 +122,7 @@ def betfair_stream_to_df(stream = None, stream_snapshot = None, inplay = False, 
                     # pdb.set_trace()
                     
                     # Get the odds to use
-                    if upcoming_odds_to_use == 'best_offer':
+                    if upcoming_odds_to_use == "best_offer":
                         
                         # Use the minium to filter out offers
                         offers = [item for item in runner.ex.available_to_back if item.size > upcoming_min_best_offer]
@@ -136,25 +135,25 @@ def betfair_stream_to_df(stream = None, stream_snapshot = None, inplay = False, 
                     
                     # Add a dictionary to the odds list for this runner
                     betfair_odds_list.append({
-                        'GMT_datetime': market_book.publish_time, # is technically in UTC but that is the same as GMT in 24H clock
-                        'market_id': market_book.market_id,
-                        'fixture': market_book.market_definition.event_name,
-                        'market_type': market_book.market_definition.market_type,
-                        'status': market_book.status,
-                        'inplay': market_book.inplay,
-                        'runner': runners_dict[runner.selection_id],
-                        'runner_handicap': runner.handicap,
-                        'last_price_traded': best_odds
+                        "GMT_datetime": market_book.publish_time, # is technically in UTC but that is the same as GMT in 24H clock
+                        "market_id": market_book.market_id,
+                        "fixture": market_book.market_definition.event_name,
+                        "market_type": market_book.market_definition.market_type,
+                        "status": market_book.status,
+                        "inplay": market_book.inplay,
+                        "runner": runners_dict[runner.selection_id],
+                        "runner_handicap": runner.handicap,
+                        "last_price_traded": best_odds
                     })
             except:
                 # pdb.set_trace()
                 pass
     
     # Get the date of the event
-    output_df = pl.from_dicts(betfair_odds_list, infer_schema_length = 1000)
+    output_df = pl.from_dicts(betfair_odds_list, infer_schema_length=1000)
     
     # Get rid of NA bets
-    output_df = output_df.filter(~pl.col('last_price_traded').is_null())
+    output_df = output_df.filter(~pl.col("last_price_traded").is_null())
                                  
     
     # # Remove any bets after the cutoff time ## THE LIVE STREAMS ONLY GIVE ONE SET OF ODDS PER FIGHT
@@ -166,7 +165,7 @@ def betfair_stream_to_df(stream = None, stream_snapshot = None, inplay = False, 
         
     # Filter out in play
     if not inplay:
-        output_df = output_df.filter((pl.col('inplay') == False) & (pl.col('status') == "OPEN"))
+        output_df = output_df.filter((pl.col("inplay") == False) & (pl.col("status") == "OPEN"))
             
     # Convert the list of series into a data frame
     return output_df
@@ -218,7 +217,7 @@ def betfair_read_file(file_path):
     return out
 
 
-def betfair_file_to_df_fast(file_path, inplay = False):
+def betfair_file_to_df_fast(file_path, inplay=False):
     """
     Build a runner-level Polars frame from Betfair-style stream messages using a flatten
     (json_normalize) step then Polars struct/list operations.
@@ -291,10 +290,10 @@ def betfair_file_to_df_fast(file_path, inplay = False):
             )
 
             # Now sort the data before we fill in the market info for the odds data. We want to group runners together and sort by date
-            .sort(['runner_id', 'GMT_datetime'])
+            .sort(["runner_id", "GMT_datetime"])
 
             # Now fill in the market information. The odds columns will have missing data for this, but it should all follow the previous market info in the file
-            .with_columns(pl.col(["eventId", "eventName", "marketTime", "marketType", "inPlay", "runner_id", "name", "status"]).fill_null(strategy = "forward"))
+            .with_columns(pl.col(["eventId", "eventName", "marketTime", "marketType", "inPlay", "runner_id", "name", "status"]).fill_null(strategy="forward"))
 
             # Step 13: Raw millisecond timestamp and Betfair sort field are no longer needed as columns.
             .drop("pt", "id")
@@ -316,21 +315,21 @@ def betfair_file_to_df_fast(file_path, inplay = False):
         )
 
     # Rename the handicap column if it exists and fill in any missing values
-    if 'hc' in pl_df.columns:
+    if "hc" in pl_df.columns:
         pl_df = (
             # Fill None with 0, because in Betfair, none is no handicap
-            pl_df.with_columns(pl.col('hc').fill_null(0))
-            .rename({'hc': 'runner_handicap'})
+            pl_df.with_columns(pl.col("hc").fill_null(0))
+            .rename({"hc": "runner_handicap"})
         )
     else:
         # Else just create an empty column for handical
-        pl_df = pl_df.with_columns(pl.lit(None).alias('runner_handicap'))
+        pl_df = pl_df.with_columns(pl.lit(None).alias("runner_handicap"))
 
     # Match betfair_stream_to_df: when inplay flag is False, keep only pre-off (not in-play) OPEN rows
     if not inplay:
-        filt = pl.col('inplay') == False
-        if 'status' in pl_df.columns:
-            filt = filt & (pl.col('status').is_in(['OPEN', 'ACTIVE']))
+        filt = pl.col("inplay") == False
+        if "status" in pl_df.columns:
+            filt = filt & (pl.col("status").is_in(["OPEN", "ACTIVE"]))
         pl_df = pl_df.filter(filt)
 
     # Return without duplicates (not sure why but sometimes rows are just repeats)

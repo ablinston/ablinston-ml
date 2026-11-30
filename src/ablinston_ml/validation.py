@@ -1,7 +1,7 @@
 import logging
-import pandas as pd
+
 import numpy as np
-import pdb
+import pandas as pd
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +58,7 @@ def k_fold_id_by_runner(n_folds, runner_series_1, runner_series_2):
 
 	return fold_id
 
-def equals_to_dp(df1, df2, decimals, sort_by = None):
+def equals_to_dp(df1, df2, decimals, sort_by=None):
 
 	"""
 	Does the same job as pandas .equals, but numeric columns only have to agree to a given
@@ -101,8 +101,8 @@ def equals_to_dp(df1, df2, decimals, sort_by = None):
 	cols = sorted(df1.columns)
 	to_round = {col: decimals for col in cols if pd.api.types.is_numeric_dtype(df1[col]) and pd.api.types.is_numeric_dtype(df2[col])}
 
-	df1 = df1[cols].round(to_round).reset_index(drop = True)
-	df2 = df2[cols].round(to_round).reset_index(drop = True)
+	df1 = df1[cols].round(to_round).reset_index(drop=True)
+	df2 = df2[cols].round(to_round).reset_index(drop=True)
 
 	# Sorting is much the slowest part, so don't do it if the rows already line up
 	if df1.equals(df2):
@@ -113,8 +113,8 @@ def equals_to_dp(df1, df2, decimals, sort_by = None):
 	as_text = {col: str for col in cols if df1[col].dtype == object or df2[col].dtype == object}
 	sort_cols = sort_by if sort_by else cols
 
-	df1 = df1.loc[df1.astype(as_text).sort_values(sort_cols).index].reset_index(drop = True)
-	df2 = df2.loc[df2.astype(as_text).sort_values(sort_cols).index].reset_index(drop = True)
+	df1 = df1.loc[df1.astype(as_text).sort_values(sort_cols).index].reset_index(drop=True)
+	df2 = df2.loc[df2.astype(as_text).sort_values(sort_cols).index].reset_index(drop=True)
 
 	# Go a column at a time so the log says what is actually wrong
 	matched = True

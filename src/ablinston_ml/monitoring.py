@@ -1,15 +1,13 @@
 import glob
 import logging
-import numpy as np
 import os
-import pandas as pd
-import pdb
-import whylogs as why
 from datetime import datetime
+
+import numpy as np
+import pandas as pd
+import whylogs as why
 from evidently.metric_preset import DataQualityPreset
 from evidently.report import Report
-from evidently.ui.workspace import Workspace
-
 
 logger = logging.getLogger(__name__)
 
@@ -31,21 +29,21 @@ def log_data_evidently(pl_df, ev_project_name, ev_workspace):
     
     if len(pl_df) == 0:
         logger.warning("Data frame empty.")
-        return None
+        return
 
     # 1. Create the report
-    report = Report(metrics = [DataQualityPreset()])
+    report = Report(metrics=[DataQualityPreset()])
     project = ev_workspace.search_project(ev_project_name)
     
 
     # 2. Run it (Evidently math happens here)
     # Convert your Polars df to pandas first
-    report.run(reference_data = None, current_data = pl_df.to_pandas())
+    report.run(reference_data=None, current_data=pl_df.to_pandas())
 
     # 3. Save the snapshot to your workspace
-    ev_workspace.add_report(project[0].id, report, timestamp = datetime.now())
+    ev_workspace.add_report(project[0].id, report, timestamp=datetime.now())
 
-    return None
+    return
 
 
 def save_project_snapshot(df_pl, project_name):
@@ -122,18 +120,18 @@ def get_project_history(project_name):
         # 2. Extract specific stats you care about for EVERY column
         for col_name, row in stats_df.iterrows():
             history_records.append({
-                'snapshot': timestamp,
-                'column': col_name,
-                'missing_proportion': row.get('counts/null', np.nan) / row.get('counts/n', np.nan),
-                'mean': row.get('distribution/mean', None),
-                'std_dev': row.get('distribution/stddev', None),
-                'max': row.get('distribution/max', None),
-                'min': row.get('distribution/min', None)
+                "snapshot": timestamp,
+                "column": col_name,
+                "missing_proportion": row.get("counts/null", np.nan) / row.get("counts/n", np.nan),
+                "mean": row.get("distribution/mean", None),
+                "std_dev": row.get("distribution/stddev", None),
+                "max": row.get("distribution/max", None),
+                "min": row.get("distribution/min", None)
             })
   
     df = pd.DataFrame(history_records)
     
     # Assuming 'snapshot' is the column name in your history DataFrame
-    df['snapshot'] = pd.to_datetime(df['snapshot'], format='%Y%m%d_%H%M%S')
+    df["snapshot"] = pd.to_datetime(df["snapshot"], format="%Y%m%d_%H%M%S")
 
     return df
