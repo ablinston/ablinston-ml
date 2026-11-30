@@ -1,10 +1,12 @@
 import asyncio
+import hashlib
 import logging
 import os
 import random
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from urllib.parse import urljoin
 
 import pandas as pd
 import polars as pl
@@ -26,6 +28,21 @@ holding_page_text = [
     "Enable JavaScript and cookies to continue",
     "This site requires [Jj]ava[Ss]cript"
 ]
+
+# Some holding pages set a proof of work instead of a captcha. The page gives a nonce and a
+# target, the client has to find an n where sha256("nonce:n") starts with the target, then post
+# both back to get the cookie. The work is deliberately small so it is cheaper to do it here than
+# to hand the whole page to a browser
+proof_of_work_challenge = re.compile(r'nonce\s*=\s*"([0-9a-f]+)"\s*,\s*target\s*=\s*"(0+)"')
+proof_of_work_post_to = re.compile(r'''open\(\s*['"]POST['"]\s*,\s*['"]([^'"]+)['"]''')
+
+# Give up rather than hash forever if a site asks for more work than this. Each extra zero in the
+# target multiplies the work by 16, so anything past a few million means the fast path is not
+# worth it and the browser should have it instead
+proof_of_work_max_hashes = 2_000_000
+
+# How many times to re-read the page source while waiting for a holding page to clear itself
+holding_page_retries = 3
 
 # This function gets a random user agent
 
@@ -132,6 +149,43 @@ def clear_captcha(browser, wait=30):
         time.sleep(wait)
 
 
+# This function does the proof of work a holding page is asking for, posts it back and requests
+# the page again on the same session so the cookie that comes back is kept
+
+# It returns the new response, or None if the page wasn't asking for a proof of work or the work
+# was too big to be worth doing here
+
+def clear_proof_of_work(session, url, response, headers):
+
+    challenge = proof_of_work_challenge.search(response.text)
+    post_to = proof_of_work_post_to.search(response.text)
+
+    if challenge is None or post_to is None:
+        return None
+
+    nonce, target = challenge.group(1), challenge.group(2)
+
+    # Find the first n that hashes to something starting with the target
+    n = 0
+    while not hashlib.sha256(f"{nonce}:{n}".encode()).hexdigest().startswith(target):
+        n += 1
+
+        if n > proof_of_work_max_hashes:
+            logger.warning("Gave up on the proof of work for %s after %s hashes", url, n)
+            return None
+
+    logger.info("Did the proof of work for %s in %s hashes", url, n + 1)
+
+    # The path is relative on the page, and by this point the response url is the one the site
+    # redirected us to rather than the one we asked for, so join them
+    session.post(
+        urljoin(response.url, post_to.group(1)),
+        data={"nonce": nonce, "n": str(n)},
+        headers={"Referer": response.url})
+
+    return session.get(url, headers=headers)
+
+
 def get_website_soup(
         url,
         fast,
@@ -163,7 +217,11 @@ def get_website_soup(
         # impersonated, and curl_cffi fills those in itself
         headers = {"Referer": referer}
 
-        response = curl_requests.get(url, headers=headers, cookies=cookies, impersonate=impersonate)
+        # A session rather than a one off get, so a cookie handed out for clearing a holding page
+        # is still there for the second request
+        session = curl_requests.Session(impersonate=impersonate)
+
+        response = session.get(url, headers=headers, cookies=cookies)
 
         # Check if been blocked by anti bot pretection
         if response.status_code in [403, 429]:
@@ -177,10 +235,18 @@ def get_website_soup(
             soup = BeautifulSoup(response.text, "html.parser")
 
             # Some sites hand back a holding page with a 200 rather than an error code, so
-            # look for the wording those use and fall back to the browser as well
+            # look for the wording those use
             if soup.find(string=re.compile("|".join(holding_page_text))) is not None:
-                soup = None
-                fast = False
+
+                # If it is only asking for a proof of work then do it here, which is much cheaper
+                # than starting a browser just to run their javascript
+                response = clear_proof_of_work(session, url, response, headers)
+                soup = BeautifulSoup(response.text, "html.parser") if response is not None else None
+
+                # Still stuck behind it, so let the browser have a go
+                if soup is None or soup.find(string=re.compile("|".join(holding_page_text))) is not None:
+                    soup = None
+                    fast = False
 
     # Else, if we have a playwright context, we use that
     elif playwright_context is not None:
@@ -222,8 +288,23 @@ def get_website_soup(
             # Extract the page source
             soup = BeautifulSoup(browser.get_page_source(), "html.parser")
 
+            # A holding page clears itself and reloads, which can easily land after the sleep
+            # above. Without this the holding page gets parsed as if it were the real one and the
+            # failure turns up much further down as missing tables
+            for attempt in range(holding_page_retries):
+                if soup.find(string=re.compile("|".join(holding_page_text))) is None:
+                    break
+
+                time.sleep(5)
+                soup = BeautifulSoup(browser.get_page_source(), "html.parser")
+
+            still_holding = soup.find(string=re.compile("|".join(holding_page_text))) is not None
+
             if not browser_passed:
                 browser.stop()
+
+            if still_holding:
+                raise ConnectionError(f"{url} was still behind a holding page after waiting")
 
             # Chrome serves its own error page when it can't reach the site. That
             # parses like any other page, so without this the failure turns up much
